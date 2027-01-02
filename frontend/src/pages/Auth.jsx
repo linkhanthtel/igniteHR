@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { api } from '../lib'
-import { Form } from '../ui'
+import { Form, ThemeToggle } from '../ui'
 
 const TIMEZONES = Intl.supportedValuesOf('timeZone')
 const CURRENCIES = Intl.supportedValuesOf('currency')
@@ -18,7 +18,10 @@ function Shell({ title, text, wide, children }) {
   }, [title])
   return (
     <main className={`mx-auto px-4 py-12 sm:py-20 ${wide ? 'max-w-xl' : 'max-w-md'}`}>
-      <p className="mb-6 text-lg font-semibold tracking-tight">igniteHR</p>
+      <div className="mb-6 flex items-center gap-1.5">
+        <p className="text-lg font-semibold tracking-tight">igniteHR</p>
+        <ThemeToggle />
+      </div>
       <div className="card p-6">
         <h1 className="text-xl font-semibold">{title}</h1>
         <p className="mt-1 mb-6 text-muted">{text}</p>

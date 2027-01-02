@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, options, query, useApi } from '../lib'
 import { useMe } from '../session'
-import { Button, Empty, Filters, Labelled, LinkButton, Load, PageHeader, Pages, Select, Table, TextLink, useUI } from '../ui'
+import { Avatar, Button, Filters, Labelled, LinkButton, Load, PageHeader, Pages, Select, Table, TextLink, useUI } from '../ui'
 
 export const EMPLOYMENT = options('full_time', 'part_time', 'contract', 'intern')
 export const personOptions = (list) => (list ?? []).map((p) => [p.id, `${p.name}, ${p.job_title}`])
@@ -112,59 +112,105 @@ export function People() {
   )
 }
 
-function Branch({ person, children, open }) {
-  const reports = children.get(person.id) ?? []
-  const line = (
-    <span className="flex flex-wrap items-baseline gap-x-3">
-      <TextLink to={`/people/${person.id}`}>{person.name}</TextLink>
-      <span className="text-muted">{person.job_title}</span>
-    </span>
-  )
-  if (!reports.length) return <li className="py-1.5">{line}</li>
+/** A person and everyone in the same department who reports to them */
+function Person({ person: p, team, meId, outside }) {
+  const reports = team.filter((x) => x.manager_id === p.id)
   return (
-    <li className="py-1.5">
-      <details open={open} className="group">
-        <summary className="flex flex-wrap items-baseline gap-x-3">
-          {line}
-          <span className="text-sm text-muted underline">
-            <span className="group-open:hidden">Show</span>
-            <span className="hidden group-open:inline">Hide</span> {reports.length}{' '}
-            {reports.length === 1 ? 'report' : 'reports'}
-          </span>
-        </summary>
-        <ul className="mt-1 ml-1 border-l border-line pl-4 sm:pl-6">
-          {reports.map((r) => <Branch key={r.id} person={r} open>{children}</Branch>)}
+    <li>
+      <div className="flex gap-3">
+        <div className="flex flex-col items-center">
+          <Avatar name={p.name} />
+          {reports.length > 0 && <span className="w-px flex-1 bg-chart-rest" />}
+        </div>
+        <div className="min-w-0 pb-1 leading-snug">
+          <TextLink to={`/people/${p.id}`} className="break-words">{p.name}</TextLink>
+          {p.id === meId && <span className="text-sm text-muted"> (you)</span>}
+          <p className="text-sm break-words text-muted">{p.job_title}</p>
+          {outside && <p className="text-sm break-words text-muted">Reports to {outside.name}</p>}
+        </div>
+      </div>
+      {reports.length > 0 && (
+        <ul className="org-reports">
+          {reports.map((r) => <Person key={r.id} person={r} team={team} meId={meId} />)}
         </ul>
-      </details>
+      )}
     </li>
   )
 }
 
+/** The people with no manager who lead other departments go on top; everyone else is grouped by department. */
+function arrange(list) {
+  const people = new Map(list.map((p) => [p.id, p]))
+  const top = list.filter(
+    (p) => !people.has(p.manager_id) && list.some((x) => x.manager_id === p.id && x.department !== p.department),
+  )
+  const rest = list.filter((p) => !top.includes(p))
+  const departments = [...new Set(rest.map((p) => p.department))].map((name) => {
+    const team = rest.filter((p) => p.department === name)
+    const ids = new Set(team.map((p) => p.id))
+    return { name, team, leads: team.filter((p) => !ids.has(p.manager_id)) }
+  })
+  // Largest first, so cards in a row have similar heights. People without a department come last
+  departments.sort((a, b) => !a.name - !b.name || b.team.length - a.team.length || a.name.localeCompare(b.name))
+  // With one person on top, the line already shows who the department heads report to
+  const manager = (p) => (top.length === 1 && p.manager_id === top[0].id ? null : people.get(p.manager_id))
+  return { top, departments, manager }
+}
+
+const headcount = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
+
 export function OrgChart() {
+  const me = useMe()
   const chart = useApi('/employees/org-chart')
-  const children = useMemo(() => {
-    const list = chart.data ?? []
-    const ids = new Set(list.map((p) => p.id))
-    const map = new Map()
-    for (const p of list) {
-      const key = ids.has(p.manager_id) ? p.manager_id : null
-      map.set(key, [...(map.get(key) ?? []), p])
-    }
-    return map
-  }, [chart.data])
   return (
     <>
-      <PageHeader title="Org chart" text="Who reports to whom." />
+      <PageHeader title="Org chart" text={chart.data && `${headcount(chart.data.length)} at ${me.company.name}`} />
       <Load from={chart}>
-        {(d) =>
-          d.length ? (
-            <ul className="card p-4 sm:p-6">
-              {(children.get(null) ?? []).map((p) => <Branch key={p.id} person={p} open>{children}</Branch>)}
-            </ul>
-          ) : (
-            <Empty>No employees yet</Empty>
+        {(list) => {
+          const { top, departments, manager } = arrange(list)
+          return (
+            <>
+              {top.length > 0 && (
+                <>
+                  <ul className="flex flex-wrap justify-center gap-4">
+                    {top.map((p) => (
+                      <li key={p.id} className="card flex max-w-full items-center gap-3 border-accent px-5 py-4">
+                        <Avatar name={p.name} />
+                        <div className="min-w-0 leading-snug">
+                          <TextLink to={`/people/${p.id}`} className="break-words">{p.name}</TextLink>
+                          {p.id === me.id && <span className="text-sm text-muted"> (you)</span>}
+                          <p className="text-sm break-words text-muted">{p.job_title}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {departments.length > 0 && (
+                    <div aria-hidden="true" className="mb-6 border-b border-chart-rest">
+                      <div className="mx-auto h-8 w-px bg-chart-rest" />
+                    </div>
+                  )}
+                </>
+              )}
+              <ul className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+                {departments.map((d) => (
+                  <li key={d.name} className="min-w-0">
+                    <section className="card">
+                      <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-3">
+                        <h2 className="min-w-0 font-semibold break-words">{d.name ?? 'No department'}</h2>
+                        <span className="shrink-0 text-sm text-muted">{headcount(d.team.length)}</span>
+                      </div>
+                      <ul className="space-y-5 p-5">
+                        {d.leads.map((p) => (
+                          <Person key={p.id} person={p} team={d.team} meId={me.id} outside={manager(p)} />
+                        ))}
+                      </ul>
+                    </section>
+                  </li>
+                ))}
+              </ul>
+            </>
           )
-        }
+        }}
       </Load>
     </>
   )

@@ -9,7 +9,7 @@ function Readout({ active, payload, label, series, format }) {
   if (!active || !payload?.length) return null
   const row = payload[0].payload
   return (
-    <div className="rounded-md border border-line bg-white px-3 py-2 shadow-md">
+    <div className="rounded-md border border-line bg-surface px-3 py-2 shadow-md">
       <p className="mb-1 text-sm text-muted">{row.fullLabel ?? label}</p>
       {series.map((s) => (
         <p key={s.key} className="flex items-center gap-2">
@@ -28,7 +28,7 @@ export default function Plot({ kind, data, series, format, axisFormat, whole }) 
     <Bar
       key={s.key} dataKey={s.key} name={s.name} fill={s.color} maxBarSize={24} isAnimationActive={false}
       radius={kind === 'stacked' ? 0 : [4, 4, 0, 0]}
-      {...(kind === 'stacked' && { stroke: '#fff', strokeWidth: 1 })}
+      {...(kind === 'stacked' && { stroke: 'var(--color-surface)', strokeWidth: 1 })}
     />
   ))
   return (
@@ -46,7 +46,7 @@ export default function Plot({ kind, data, series, format, axisFormat, whole }) 
           ? series.map((s) => (
               <Line
                 key={s.key} dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2} isAnimationActive={false}
-                dot={{ r: 4, fill: s.color, stroke: '#fff', strokeWidth: 2 }} activeDot={{ r: 6 }}
+                dot={{ r: 4, fill: s.color, stroke: 'var(--color-surface)', strokeWidth: 2 }} activeDot={{ r: 6 }}
               />
             ))
           : kind === 'stacked' ? <BarStack radius={[4, 4, 0, 0]}>{bars}</BarStack> : bars}

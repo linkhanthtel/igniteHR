@@ -164,14 +164,14 @@ class AnnouncementIn(Input):
 def announcement_dict(a: m.Announcement) -> dict:
     return {
         "id": a.id, "title": a.title, "body": a.body, "pinned": a.pinned,
-        "author": a.author.name, "created_at": a.created_at,
+        "author": person(a.author), "created_at": a.created_at,
     }
 
 
 @router.get("/announcements")
 def announcements(user: CurrentUser, db: DB):
     rows = db.scalars(
-        select(m.Announcement).order_by(m.Announcement.pinned.desc(), m.Announcement.id.desc()).limit(100)
+        select(m.Announcement).order_by(m.Announcement.pinned.desc(), m.Announcement.id.desc()).limit(500)
     )
     return [announcement_dict(a) for a in rows]
 

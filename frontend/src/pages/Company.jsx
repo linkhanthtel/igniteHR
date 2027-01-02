@@ -67,60 +67,6 @@ export function Tasks() {
   )
 }
 
-// ---------- Announcements ----------
-export function Announcements() {
-  const me = useMe()
-  const ui = useUI()
-  const list = useApi('/announcements')
-  const fields = [
-    { name: 'title', label: 'Title', required: true, full: true, max: 100 },
-    { name: 'body', label: 'Message', type: 'textarea', rows: 7, required: true },
-    { name: 'pinned', label: 'Keep at the top of the list', type: 'checkbox' },
-  ]
-  const edit = (a) =>
-    ui.form({
-      title: a ? 'Edit announcement' : 'New announcement', fields, initial: a, submit: a ? 'Save' : 'Post', done: a ? 'Saved' : 'Announcement posted',
-      onSubmit: (v) => (a ? api.put(`/announcements/${a.id}`, v) : api.post('/announcements', v)).then(list.reload),
-    })
-  const remove = (a) =>
-    ui.form({ title: 'Delete announcement?', text: a.title, submit: 'Delete', danger: true, done: 'Deleted', onSubmit: () => api.delete(`/announcements/${a.id}`).then(list.reload) })
-  return (
-    <>
-      <PageHeader title="Announcements">
-        {me.isAdmin && <Button variant="primary" onClick={() => edit()}>New announcement</Button>}
-      </PageHeader>
-      <Load from={list}>
-        {(rows) =>
-          rows.length ? (
-            <div className="max-w-3xl space-y-4">
-              {rows.map((a) => (
-                <article key={a.id} className="card p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-lg font-semibold">{a.title}</h2>
-                      <p className="text-sm text-muted">{a.author}, {fmtDateTime(a.created_at)}</p>
-                    </div>
-                    {a.pinned && <Badge tone="info">Pinned</Badge>}
-                  </div>
-                  <p className="mt-3 max-w-prose whitespace-pre-line">{a.body}</p>
-                  {me.isAdmin && (
-                    <div className="mt-4 flex gap-2">
-                      <Button small onClick={() => edit(a)}>Edit</Button>
-                      <Button small onClick={() => remove(a)}>Delete</Button>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="card"><Empty>No announcements yet</Empty></div>
-          )
-        }
-      </Load>
-    </>
-  )
-}
-
 // ---------- Documents ----------
 export function Documents() {
   const me = useMe()

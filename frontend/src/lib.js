@@ -27,7 +27,8 @@ async function request(method, path, body) {
   } catch {
     throw new Error('Cannot reach the server. Check your connection')
   }
-  const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null
+  // A 204 reply has no body, even though the server labels it as JSON
+  const data = res.status !== 204 && res.headers.get('content-type')?.includes('json') ? await res.json() : null
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('signed-out'))
     throw new Error(errorText(data, res.status))
@@ -104,6 +105,18 @@ export const fmtDateTime = (s) =>
         timeZone: locale.timezone,
       })
     : ''
+/** "5 minutes ago" for the last week, then the date */
+export function timeAgo(s) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(s)) / 60_000))
+  if (minutes < 1) return 'Just now'
+  const ago = new Intl.RelativeTimeFormat('en-GB')
+  if (minutes < 60) return ago.format(-minutes, 'minute')
+  if (minutes < 24 * 60) return ago.format(-Math.floor(minutes / 60), 'hour')
+  if (minutes < 7 * 24 * 60) return ago.format(-Math.floor(minutes / (24 * 60)), 'day')
+  return fmtDate(localDay(s))
+}
+/** The day something happened in the company's timezone, as YYYY-MM-DD */
+export const localDay = (s) => new Date(s).toLocaleDateString('en-CA', { timeZone: locale.timezone })
 export const monthName = (year, month) =>
   new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 export const money = (n) =>

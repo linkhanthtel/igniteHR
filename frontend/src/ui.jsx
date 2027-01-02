@@ -4,9 +4,9 @@ import { api, label } from './lib'
 
 // ---------- Buttons and text ----------
 const VARIANTS = {
-  primary: 'bg-accent text-white border-accent hover:bg-accent-dark',
-  secondary: 'bg-white text-ink border-line hover:bg-canvas',
-  danger: 'bg-bad text-white border-bad hover:opacity-90',
+  primary: 'bg-accent text-on-fill border-accent hover:bg-accent-dark',
+  secondary: 'bg-surface text-ink border-line hover:bg-canvas',
+  danger: 'bg-bad text-on-fill border-bad hover:opacity-90',
 }
 
 const buttonClass = (variant, small) =>
@@ -57,6 +57,57 @@ export function Badge({ status, tone, children }) {
       {children ?? label(status)}
     </span>
   )
+}
+
+// ---------- Theme ----------
+/** Follows the device until someone picks a theme. The first value is set in index.html. */
+export function ThemeToggle() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme)
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+  useEffect(() => {
+    const device = matchMedia('(prefers-color-scheme: dark)')
+    const follow = (e) => {
+      if (!savedTheme()) setTheme(e.matches ? 'dark' : 'light')
+    }
+    device.addEventListener('change', follow)
+    return () => device.removeEventListener('change', follow)
+  }, [])
+  const next = theme === 'dark' ? 'light' : 'dark'
+  const change = () => {
+    setTheme(next)
+    try {
+      localStorage.setItem('theme', next)
+    } catch {
+      // Storage is blocked: the choice lasts until the page is closed
+    }
+  }
+  return (
+    <button
+      type="button" aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`} onClick={change}
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-canvas hover:text-ink"
+    >
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {theme === 'dark' ? (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+          </>
+        ) : (
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+        )}
+      </svg>
+    </button>
+  )
+}
+
+function savedTheme() {
+  try {
+    return localStorage.getItem('theme')
+  } catch {
+    return null
+  }
 }
 
 // ---------- Page structure ----------
@@ -143,6 +194,20 @@ export function Filters({ children }) {
 }
 
 // ---------- Data display ----------
+/** A person's initials in a circle */
+export function Avatar({ name }) {
+  const words = name.split(' ')
+  const initials = words[0][0] + (words.length > 1 ? words.at(-1)[0] : '')
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-dark uppercase"
+    >
+      {initials}
+    </span>
+  )
+}
+
 /** columns: [heading, render(row), 'right' | undefined] */
 export function Table({ columns, rows, empty = 'Nothing here yet', rowKey = (r) => r.id }) {
   if (!rows.length) return <Empty>{empty}</Empty>
@@ -441,7 +506,7 @@ function Dialog({ title, onClose, children }) {
         e.preventDefault()
         onClose()
       }}
-      className="m-auto w-[min(38rem,calc(100vw-1.5rem))] rounded-lg bg-white p-5 text-ink shadow-xl sm:p-6"
+      className="m-auto w-[min(38rem,calc(100vw-1.5rem))] rounded-lg border border-line bg-surface p-5 text-ink shadow-xl sm:p-6"
     >
       <h2 id={id} className="mb-4 text-lg font-semibold">{title}</h2>
       {children}
@@ -508,7 +573,7 @@ export function UIProvider({ children }) {
       <div role="status" className="no-print fixed inset-x-4 bottom-4 z-50 flex justify-center">
         {message && (
           <div
-            className={`flex max-w-lg items-center gap-4 rounded-md px-4 py-3 text-white shadow-lg ${
+            className={`flex max-w-lg items-center gap-4 rounded-md px-4 py-3 text-on-fill shadow-lg ${
               message.bad ? 'bg-bad' : 'bg-ink'
             }`}
           >

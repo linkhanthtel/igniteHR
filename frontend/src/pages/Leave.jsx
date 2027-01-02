@@ -189,8 +189,8 @@ function Calendar() {
                 <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-lg bg-line">
                   {Array.from({ length: offset }, (_, i) => <div key={`b${i}`} className="bg-canvas" />)}
                   {cells.map((c) => (
-                    <div key={c.date} className={`min-h-24 min-w-0 p-2 text-sm ${c.working ? 'bg-white' : 'bg-canvas'}`}>
-                      <span className={c.date === me.today ? 'rounded bg-accent px-1.5 py-0.5 font-medium text-white' : 'text-muted'}>{c.number}</span>
+                    <div key={c.date} className={`min-h-24 min-w-0 p-2 text-sm ${c.working ? 'bg-surface' : 'bg-canvas'}`}>
+                      <span className={c.date === me.today ? 'rounded bg-accent px-1.5 py-0.5 font-medium text-on-fill' : 'text-muted'}>{c.number}</span>
                       {c.holiday && <p className="mt-1 font-medium">{c.holiday}</p>}
                       {c.away.slice(0, 3).map((l) => (
                         <p key={l.id} className="mt-1 truncate rounded bg-accent-soft px-1.5 py-0.5 text-accent-dark" title={`${l.employee}${l.half_day ? ', half day' : ''}`}>{l.employee}</p>

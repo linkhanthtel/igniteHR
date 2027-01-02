@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api, useApi } from './lib'
 import { useMe, useSession } from './session'
-import { Button } from './ui'
+import { Button, ThemeToggle } from './ui'
 
 const sections = (me) => [
   [null, [['/', 'Home'], ['/tasks', 'Tasks'], ['/announcements', 'Announcements']]],
@@ -43,16 +43,19 @@ export default function Layout() {
   const signOut = () => api.post('/auth/logout').finally(() => setMe(null))
 
   return (
-    <div className="lg:grid lg:min-h-screen lg:grid-cols-[15rem_1fr] print:block">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-3">
+    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[15rem_1fr] print:block">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-surface focus:p-3">
         Skip to content
       </a>
-      <aside className="no-print sticky top-0 z-20 border-b border-line bg-white lg:flex lg:h-screen lg:flex-col lg:border-r lg:border-b-0">
+      <aside className="no-print sticky top-0 z-20 border-b border-line bg-surface lg:flex lg:h-screen lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6 lg:pt-5">
-          <NavLink to="/" className="min-w-0">
-            <span className="block text-lg leading-tight font-semibold tracking-tight">igniteHR</span>
-            <span className="block truncate text-sm text-muted">{me.company.name}</span>
-          </NavLink>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <NavLink to="/" className="text-lg leading-tight font-semibold tracking-tight">igniteHR</NavLink>
+              <ThemeToggle />
+            </div>
+            <p className="truncate text-sm text-muted">{me.company.name}</p>
+          </div>
           <Button small className="lg:hidden" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
             {open ? 'Close' : unread ? `Menu (${unread})` : 'Menu'}
           </Button>
@@ -83,11 +86,15 @@ export default function Layout() {
           </div>
         </div>
       </aside>
-      <main id="main" className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-        <div className="mx-auto max-w-6xl">
+      <div className="flex min-w-0 flex-1 flex-col px-4 sm:px-6 lg:px-10">
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 py-6 lg:py-8">
           <Outlet key={pathname} />
-        </div>
-      </main>
+        </main>
+        <footer className="no-print mx-auto flex w-full max-w-6xl flex-wrap justify-between gap-x-4 gap-y-1 border-t border-line py-4 text-sm text-muted">
+          <span>© {me.today.slice(0, 4)} {me.company.name}</span>
+          <span>Powered by igniteHR</span>
+        </footer>
+      </div>
     </div>
   )
 }
