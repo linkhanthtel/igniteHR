@@ -20,6 +20,7 @@ Demo accounts, all with the password `demo-password`:
 | HR admin | maya.lindqvist@example.com |
 | Manager | priya.raman@example.com |
 | Employee | aisha.bello@example.com |
+| Demo User | demo.user@example.com |
 
 To start again, stop the app and delete `backend/ignitehr.db*` and `backend/uploads`.
 
@@ -39,6 +40,7 @@ backend/app/deps.py        sign-in and permissions
 backend/app/routers/       API endpoints by area
 backend/migrations/        database migrations
 frontend/src/ui.jsx        shared components (buttons, tables, forms, dialogs)
+frontend/src/charts.jsx    shared chart card (Recharts), with summary and table view
 frontend/src/pages/        pages by area
 frontend/src/index.css     colours and font
 ```

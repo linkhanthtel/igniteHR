@@ -108,6 +108,11 @@ export const monthName = (year, month) =>
   new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 export const money = (n) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: locale.currency }).format(n ?? 0)
+/** Short amounts for chart axes, such as $12K */
+export const moneyShort = (n) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: locale.currency, notation: 'compact', maximumFractionDigits: 1 }).format(n)
+export const shortMonth = (year, month) =>
+  new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'short' })
 export const days = (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`
 
 export const MONTHS = Array.from({ length: 12 }, (_, i) => [

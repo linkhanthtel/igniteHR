@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
 from .. import models as m
@@ -303,14 +303,3 @@ def delete_line(id: int, line_id: int, user: AdminUser, db: DB):
     audit(db, user, "payslip.line", f"Removed {line.label} for {s.employee.name}")
     db.commit()
     return slip_dict(s)
-
-
-def cost_by_month(db, year: int) -> list[dict]:
-    rows = dict(
-        db.execute(
-            select(m.PayrollRun.month, func.sum(m.Payslip.gross)).join(m.Payslip)
-            .where(m.PayrollRun.year == year, m.PayrollRun.status != "draft")
-            .group_by(m.PayrollRun.month)
-        ).all()
-    )
-    return [{"label": f"{date(year, n, 1):%b}", "value": rows.get(n, 0)} for n in range(1, 13)]

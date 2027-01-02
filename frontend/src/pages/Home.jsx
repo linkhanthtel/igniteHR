@@ -1,4 +1,5 @@
-import { api, days, fmtDate, fmtDay, useApi } from '../lib'
+import { Chart, LeaveBars, REST } from '../charts'
+import { api, fmtDate, fmtDay, useApi } from '../lib'
 import { useMe } from '../session'
 import { Badge, Bars, Button, Card, Empty, Load, PageHeader, Stat, TextLink, useUI } from '../ui'
 
@@ -48,6 +49,46 @@ function DateList({ rows, empty }) {
   )
 }
 
+function MyHours() {
+  const { data } = useApi('/insights/me')
+  if (!data) return null
+  const rows = data.hours.map((w) => ({
+    label: fmtDate(w.date, { day: 'numeric', month: 'short' }), fullLabel: `Week of ${fmtDate(w.date)}`, hours: w.hours,
+  }))
+  const finished = rows.slice(0, -1).filter((w) => w.hours > 0)
+  const average = finished.reduce((sum, w) => sum + w.hours, 0) / finished.length
+  return (
+    <Chart
+      title="Your hours by week" rowHeading="Week" data={rows} series={[{ key: 'hours', name: 'Hours' }]}
+      format={(n) => `${n} h`}
+      summary={finished.length > 0 && `You worked ${average.toFixed(1)} hours a week on average. This week so far: ${rows.at(-1).hours} hours.`}
+      empty="Your hours appear here once you clock in and out"
+    />
+  )
+}
+
+function TeamAttendance() {
+  const { data } = useApi('/insights/team')
+  if (!data) return null
+  const rows = data.attendance.map((d) => ({
+    ...d, label: fmtDate(d.date, { day: 'numeric', month: 'short' }), fullLabel: fmtDay(d.date),
+  }))
+  const sum = (key) => rows.reduce((n, r) => n + r[key], 0)
+  const arrived = sum('on_time') + sum('late')
+  return (
+    <Chart
+      title="Team attendance, last 10 working days" kind="stacked" rowHeading="Day" data={rows} whole
+      series={[
+        { key: 'on_time', name: 'On time' },
+        { key: 'late', name: 'Late' },
+        { key: 'on_leave', name: 'On leave' },
+        { key: 'not_in', name: 'Not in', color: REST },
+      ]}
+      summary={arrived > 0 && `${Math.round((sum('on_time') / arrived) * 100)}% of arrivals were on time.`}
+    />
+  )
+}
+
 export default function Home() {
   const me = useMe()
   const page = useApi('/dashboard')
@@ -68,6 +109,8 @@ export default function Home() {
             <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
               <div className="space-y-5">
                 <ClockCard onChange={page.reload} />
+                {d.team && <TeamAttendance />}
+                <MyHours />
                 <Card title="Announcements" action={<TextLink to="/announcements">See all</TextLink>} flush>
                   {d.announcements.length ? (
                     <ul className="divide-y divide-line">
@@ -88,14 +131,7 @@ export default function Home() {
               </div>
               <div className="space-y-5">
                 <Card title="Your leave" action={<TextLink to="/leave">Request leave</TextLink>}>
-                  <ul className="space-y-2">
-                    {d.balances.filter((b) => b.remaining !== null).map((b) => (
-                      <li key={b.leave_type_id} className="flex justify-between gap-4">
-                        <span>{b.name}</span>
-                        <span className="text-muted tabular-nums">{days(b.remaining)} left</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <LeaveBars balances={d.balances} />
                 </Card>
                 <Card title="Your tasks" action={<TextLink to="/tasks">Open tasks</TextLink>}>
                   <p>{d.open_tasks ? `${d.open_tasks} to complete` : 'You are all caught up'}</p>

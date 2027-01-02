@@ -1,16 +1,19 @@
 """Home page data and HR reports."""
-from datetime import date, timedelta
+from collections import Counter
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Query
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import selectinload
 
 from .. import models as m
 from ..deps import DB, AdminUser, CurrentUser, is_admin, report_ids, scoped
-from ..services import csv_response, employed_filter, leave_balances, today, working_days
+from ..services import (
+    company, csv_response, employed_filter, leave_balances, month_range, today, tz, working_days,
+)
 from .attendance import day_overview
 from .employees import headcount_by_department
 from .organization import announcement_dict
-from .payroll import cost_by_month
 
 router = APIRouter(tags=["Reports"])
 
@@ -93,11 +96,86 @@ def dashboard(user: CurrentUser, db: DB):
     return data
 
 
-@router.get("/reports")
-def reports(user: AdminUser, db: DB, year: int = Query(ge=2000, le=2100)):
+# ---------- Charts for everyone ----------
+@router.get("/insights/me")
+def my_insights(user: CurrentUser, db: DB):
+    """Hours worked in each of the last eight weeks, including the current one."""
     now = today(db)
-    first, last = date(year, 1, 1), date(year, 12, 31)
-    people = db.scalars(select(m.Employee)).all()
+    monday = now - timedelta(now.weekday())
+    weeks = [monday - timedelta(7 * n) for n in range(7, -1, -1)]
+    hours = dict.fromkeys(weeks, 0.0)
+    for a in db.scalars(
+        select(m.Attendance).where(
+            m.Attendance.employee_id == user.employee_id,
+            m.Attendance.date >= weeks[0], m.Attendance.clock_out.is_not(None),
+        )
+    ):
+        week = a.date - timedelta(a.date.weekday())
+        if week in hours:
+            hours[week] += (a.clock_out - a.clock_in).total_seconds() / 3600
+    return {"hours": [{"date": w, "hours": round(h, 1)} for w, h in hours.items()]}
+
+
+@router.get("/insights/team")
+def team_insights(user: CurrentUser, db: DB):
+    """Team attendance for the last ten finished working days."""
+    now, c, zone = today(db), company(db), tz(db)
+    span = working_days(db, now - timedelta(40), now - timedelta(1))[-10:]
+    if not span:
+        return {"attendance": []}
+    people = db.scalars(
+        scoped(db, user, select(m.Employee), m.Employee.id, "team").where(m.Employee.hire_date <= span[-1])
+    ).all()
+    first_in: dict[tuple[int, date], datetime] = {}
+    for a in db.scalars(select(m.Attendance).where(m.Attendance.date.between(span[0], span[-1]))):
+        key = (a.employee_id, a.date)
+        first_in[key] = min(a.clock_in, first_in.get(key, a.clock_in))
+    away = {
+        (r.employee_id, d)
+        for r in db.scalars(
+            select(m.LeaveRequest).where(
+                m.LeaveRequest.status == "approved",
+                m.LeaveRequest.start_date <= span[-1], m.LeaveRequest.end_date >= span[0],
+            )
+        )
+        for d in span if r.start_date <= d <= r.end_date
+    }
+    rows = []
+    for d in span:
+        limit = datetime.combine(d, c.work_start, zone) + timedelta(minutes=c.late_grace_minutes)
+        row = {"date": d, "on_time": 0, "late": 0, "on_leave": 0, "not_in": 0}
+        for p in people:
+            if d < p.hire_date or (p.termination_date and d > p.termination_date):
+                continue
+            arrived, on_leave = first_in.get((p.id, d)), (p.id, d) in away
+            if arrived:
+                row["late" if arrived > limit and not on_leave else "on_time"] += 1
+            else:
+                row["on_leave" if on_leave else "not_in"] += 1
+        rows.append(row)
+    return {"attendance": rows}
+
+
+# ---------- HR reports ----------
+@router.get("/reports")
+def reports(
+    user: AdminUser, db: DB,
+    year: int | None = Query(None, ge=2000, le=2100), department_id: int | None = None,
+):
+    """Company figures for a calendar year, or for the last 12 months when no year is given."""
+    now = today(db)
+    end_index = year * 12 + 11 if year else now.year * 12 + now.month - 1
+    months = [divmod(n, 12) for n in range(end_index - 11, end_index + 1)]
+    months = [(y, n + 1) for y, n in months]
+    first, last = month_range(*months[0])[0], month_range(*months[-1])[1]
+
+    query = select(m.Employee).options(selectinload(m.Employee.department))
+    if department_id:
+        query = query.where(m.Employee.department_id == department_id)
+    people = db.scalars(query).all()
+
+    def in_scope(q):
+        return q.where(m.Employee.department_id == department_id) if department_id else q
 
     def headcount_on(day: date) -> int:
         return sum(
@@ -105,43 +183,62 @@ def reports(user: AdminUser, db: DB, year: int = Query(ge=2000, le=2100)):
             for p in people
         )
 
-    joined = [p for p in people if first <= p.hire_date <= last]
-    left = [p for p in people if p.termination_date and first <= p.termination_date <= last]
+    joined = [p for p in people if first <= p.hire_date <= min(last, now)]
+    left = [p for p in people if p.termination_date and first <= p.termination_date <= min(last, now)]
     end = max(first, min(last, now))
     average = (headcount_on(first) + headcount_on(end)) / 2
-    types: dict[str, int] = {}
-    for p in people:
-        if p.termination_date is None or p.termination_date >= now:
-            types[p.employment_type] = types.get(p.employment_type, 0) + 1
 
+    def tally(values) -> list[dict]:
+        return [{"label": k, "value": v} for k, v in Counter(values).most_common()]
+
+    current = [p for p in people if p.hire_date <= end and (not p.termination_date or p.termination_date >= end)]
+    pay = {
+        (y, n): (net, deductions)
+        for y, n, net, deductions in db.execute(
+            in_scope(
+                select(m.PayrollRun.year, m.PayrollRun.month, func.sum(m.Payslip.net), func.sum(m.Payslip.deductions))
+                .join(m.Payslip, m.Payslip.run_id == m.PayrollRun.id)
+                .join(m.Employee, m.Payslip.employee_id == m.Employee.id)
+                .where(m.PayrollRun.status != "draft")
+            ).group_by(m.PayrollRun.year, m.PayrollRun.month)
+        )
+    }
     leave = db.execute(
-        select(m.LeaveType.name, func.sum(m.LeaveRequest.days)).join(m.LeaveRequest)
-        .where(m.LeaveRequest.status == "approved", m.LeaveRequest.start_date.between(first, last))
-        .group_by(m.LeaveType.name).order_by(func.sum(m.LeaveRequest.days).desc())
+        in_scope(
+            select(m.LeaveType.name, func.sum(m.LeaveRequest.days))
+            .join(m.LeaveRequest, m.LeaveRequest.leave_type_id == m.LeaveType.id)
+            .join(m.Employee, m.LeaveRequest.employee_id == m.Employee.id)
+            .where(m.LeaveRequest.status == "approved", m.LeaveRequest.start_date.between(first, last))
+        ).group_by(m.LeaveType.name).order_by(func.sum(m.LeaveRequest.days).desc())
     )
     expenses = db.execute(
-        select(m.Expense.category, func.sum(m.Expense.amount))
-        .where(m.Expense.status.in_(["approved", "paid"]), m.Expense.spent_on.between(first, last))
-        .group_by(m.Expense.category).order_by(func.sum(m.Expense.amount).desc())
+        in_scope(
+            select(m.Expense.category, func.sum(m.Expense.amount))
+            .join(m.Employee, m.Expense.employee_id == m.Employee.id)
+            .where(m.Expense.status.in_(["approved", "paid"]), m.Expense.spent_on.between(first, last))
+        ).group_by(m.Expense.category).order_by(func.sum(m.Expense.amount).desc())
     )
+    trend = []
+    for y, n in months:
+        start, finish = month_range(y, n)
+        net, deductions = pay.get((y, n), (0, 0))
+        trend.append({
+            "year": y, "month": n,
+            # Empty for months that have not started
+            "headcount": headcount_on(min(finish, now)) if start <= now else None,
+            "joined": sum(start <= p.hire_date <= finish for p in joined),
+            "left": sum(start <= p.termination_date <= finish for p in left),
+            "net": net, "deductions": deductions,
+        })
     return {
+        "start": first, "end": last,
         "headcount": headcount_on(end), "joined": len(joined), "left": len(left),
         "turnover": round(len(left) / average * 100, 1) if average else 0,
-        "departments": headcount_by_department(db),
-        "employment_types": [
-            {"label": k, "value": v} for k, v in sorted(types.items(), key=lambda x: -x[1])
-        ],
-        "movement": [
-            {
-                "label": f"{date(year, n, 1):%b}",
-                "joined": sum(p.hire_date.month == n for p in joined),
-                "left": sum(p.termination_date.month == n for p in left),
-            }
-            for n in range(1, 13)
-        ],
+        "months": trend,
+        "departments": tally(p.department.name if p.department else "No department" for p in current),
+        "employment_types": tally(p.employment_type for p in current),
         "leave": [{"label": k, "value": v} for k, v in leave],
         "expenses": [{"label": k, "value": v} for k, v in expenses],
-        "payroll": cost_by_month(db, year),
     }
 
 

@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, fmtDateTime, money, monthName, MONTHS, useApi } from '../lib'
+import { Chart } from '../charts'
+import { api, fmtDateTime, money, moneyShort, monthName, MONTHS, shortMonth, useApi } from '../lib'
 import { useMe } from '../session'
 import { Badge, Button, Card, Form, LinkButton, Load, PageHeader, Stat, Table, TextLink, useUI } from '../ui'
 
@@ -102,11 +103,28 @@ export function PayrollRun() {
   )
 }
 
+function PayTrend({ slips }) {
+  const rows = slips.slice(0, 12).reverse().map((s) => ({
+    label: shortMonth(s.year, s.month), fullLabel: monthName(s.year, s.month), net: s.net, deductions: s.deductions,
+  }))
+  const latest = rows.at(-1)
+  return (
+    <div className="mb-5">
+      <Chart
+        title="Your pay by month" kind="stacked" data={rows} format={money} axisFormat={moneyShort}
+        series={[{ key: 'net', name: 'Paid to you' }, { key: 'deductions', name: 'Deductions' }]}
+        summary={`In ${latest.fullLabel} you received ${money(latest.net)} after ${money(latest.deductions)} in deductions.`}
+      />
+    </div>
+  )
+}
+
 export function Payslips() {
   const list = useApi('/payroll/payslips')
   return (
     <>
       <PageHeader title="My payslips" />
+      {list.data?.length > 1 && <PayTrend slips={list.data} />}
       <div className="card">
         <Load from={list}>
           {(rows) => (

@@ -11,6 +11,11 @@
   --color-accent: #2355b8;
   --color-accent-dark: #1a4294;
   --color-accent-soft: #e9effb;
+  /* Chart colours, checked for colour blindness. Keep this order. */
+  --color-chart-1: #2355b8;
+  --color-chart-2: #c8701a;
+  --color-chart-3: #128a78;
+  --color-chart-rest: #c3cad3;
   --color-good: #17693f;
   --color-good-soft: #e4f3ea;
   --color-warn: #875300;

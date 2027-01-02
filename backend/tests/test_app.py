@@ -372,3 +372,38 @@ def test_settings_are_admin_only(admin, hire):
     assert bob.get("/employees/org-chart") and bob.get("/holidays", year=YEAR) == []
     bob.get("/audit-log", expect=403)
     assert admin.get("/audit-log")["total"] > 0
+
+
+# ---------- Charts ----------
+def test_report_months_and_department_filter(admin, hire):
+    sales = admin.post("/departments", {"name": "Sales"})["id"]
+    bob = hire("bob", salary=1000, sign_in=False)
+    hire("eve", salary=3000, sign_in=False)
+    admin.patch(f"/employees/{bob.id}", {"department_id": sales})
+    run = run_payroll(admin)
+    assert all(x["net"] == 0 for x in admin.get("/reports", year=YEAR - 1)["months"])  # drafts do not count
+    admin.post(f"/payroll/runs/{run['id']}/finalize")
+    everyone = admin.get("/reports", year=YEAR - 1)
+    assert len(everyone["months"]) == 12 and everyone["months"][2]["net"] == 4000
+    only_sales = admin.get("/reports", year=YEAR - 1, department_id=sales)
+    assert only_sales["months"][2]["net"] == 1000 and only_sales["headcount"] == 1
+    recent = admin.get("/reports")["months"]
+    assert (recent[-1]["year"], recent[-1]["month"]) == (date.today().year, date.today().month)
+    future = admin.get("/reports", year=NEXT)["months"]
+    assert all(x["headcount"] is None for x in future)
+
+
+def test_insights_only_show_own_team(admin, hire):
+    boss = hire("boss")
+    bob, eve = hire("bob", boss), hire("eve")
+    day = date.today() - timedelta(1)
+    while day.weekday() > 4:
+        day -= timedelta(1)
+    entry = {"employee_id": bob.id, "date": str(day), "clock_in": "10:00", "clock_out": "18:00"}
+    admin.post("/attendance", entry)
+    admin.post("/attendance", entry | {"employee_id": eve.id, "clock_in": "08:30"})
+    row = boss.get("/insights/team")["attendance"][-1]
+    assert row == {"date": str(day), "on_time": 0, "late": 1, "on_leave": 0, "not_in": 0}
+    assert eve.get("/insights/team")["attendance"][-1]["on_time"] == 0
+    assert sum(w["hours"] for w in bob.get("/insights/me")["hours"]) == 8
+    assert admin.get("/insights/me")["hours"][-1]["hours"] == 0
